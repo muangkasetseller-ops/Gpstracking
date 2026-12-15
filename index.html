@@ -671,6 +671,7 @@ const demo = {
     if (action === 'login') {
       await new Promise(r => setTimeout(r, 300));
       if (p.pin === '9999') return { name: 'ผู้ดูแล', role: 'admin' };
+      if (p.pin === '8888') return { name: 'หัวหน้าคลัง', role: 'viewer' };
       if (!DEMO_CFG.pins[p.pin]) throw new Error('PIN ไม่ถูกต้อง');
       return { name: DEMO_CFG.pins[p.pin], role: 'driver' };
     }
@@ -683,13 +684,19 @@ const demo = {
       d.places = list; this.save(d); DEMO_CFG.places = list; DEMO_CFG.rules.company = list[0];
       return action === 'placesSave' ? list : list[0];
     }
+    if (action === 'clearHistory') {
+      if (p.pin !== '9999') throw new Error(p.pin === '8888' ? 'สิทธิ์ดูอย่างเดียว ทำรายการนี้ไม่ได้' : 'PIN ผู้ดูแลไม่ถูกต้อง');
+      if (p.confirm !== 'ล้างประวัติ') throw new Error('พิมพ์คำว่า ล้างประวัติ เพื่อยืนยัน');
+      const bf = p.before ? new Date(p.before) : null, keep = d.trips.filter(t => t.status === 'open' || (bf && new Date(t.startTime) >= bf));
+      const removed = d.trips.length - keep.length; d.trips = keep; this.save(d); return { removed, backup: removed ? 'สำรอง Trips (ทดลอง)' : '' };
+    }
     if (action === 'review') {
-      if (p.pin !== '9999') throw new Error('PIN ผู้ดูแลไม่ถูกต้อง');
+      if (p.pin !== '9999') throw new Error(p.pin === '8888' ? 'สิทธิ์ดูอย่างเดียว ทำรายการนี้ไม่ได้' : 'PIN ผู้ดูแลไม่ถูกต้อง');
       const t = d.trips.find(x => x.id === p.tripId); if (!t) throw new Error('ไม่พบรายการนี้');
       Object.assign(t, p.undo ? { reviewStatus: '', reviewNote: '', reviewAt: '' } : { reviewStatus: 'done', reviewNote: String(p.note || '').trim(), reviewAt: now.toISOString() });
       this.save(d); return { id: t.id, reviewStatus: t.reviewStatus, reviewNote: t.reviewNote, reviewAt: t.reviewAt };
     }
-    const who = p.pin === '9999' ? 'ผู้ดูแล' : DEMO_CFG.pins[p.pin];
+    const who = p.pin === '9999' ? 'ผู้ดูแล' : p.pin === '8888' && ['init', 'trips', 'adminCheck', 'live', 'trackGet'].includes(action) ? 'หัวหน้าคลัง' : DEMO_CFG.pins[p.pin];
     if (!who && !['trips', 'adminCheck', 'live', 'trackGet'].includes(action)) throw new Error('PIN ไม่ถูกต้อง');
     if (action === 'settingsGet' || action === 'settingsSave') {
       if (p.pin !== '9999') throw new Error('PIN ผู้ดูแลไม่ถูกต้อง');
@@ -697,10 +704,11 @@ const demo = {
         if (p.adminPin && p.adminPin !== '9999') throw new Error('โหมดทดลองเปลี่ยน PIN ผู้ดูแลไม่ได้ (ของจริงเปลี่ยนได้)');
         const pins = {}; for (const x of p.drivers) { if (!/^\d{4,8}$/.test(x.pin)) throw new Error(`PIN ของ ${x.name || 'พนักงาน'} ต้องเป็นตัวเลข 4–8 หลัก`); if (!x.name.trim()) throw new Error('กรอกชื่อพนักงานให้ครบ'); if (pins[x.pin]) throw new Error(`PIN ของ ${x.name} ซ้ำกับคนอื่น`); pins[x.pin] = 1; }
         for (const c of p.cars) { if (!c.name.trim() || !c.plate.trim()) throw new Error('กรอกชื่อรุ่นและทะเบียนรถให้ครบทุกคัน'); if (!c.id) c.id = 'car' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
-        d.settings = { cars: p.cars, drivers: p.drivers }; demoApply(d.settings); this.save(d);
+        d.settings = { cars: p.cars, drivers: p.drivers }; d.viewers = p.viewers || []; demoApply(d.settings); this.save(d);
       }
       return { cars: DEMO_CFG.allCars || DEMO_CFG.cars.map(c => ({ ...c, active: true })),
         drivers: DEMO_CFG.driverList || Object.entries(DEMO_CFG.pins).map(([pin, name]) => ({ name, pin, active: true })),
+        viewers: d.viewers || [{ name: 'หัวหน้าคลัง', pin: '8888', active: true }],
         adminDefault: true, company: R.company, places: DEMO_CFG.places, customers: DEMO_CFG.customers, fuelTypes: Object.entries(DEMO_CFG.fuel.labels).map(([id, label]) => ({ id, label })) };
     }
     if (action === 'myTrips') return d.trips.filter(t => t.driver === who).slice().reverse();
@@ -718,7 +726,7 @@ const demo = {
       const last = lastOdo(p.car); return { odo: (last ?? 45000) + 1, sure: true, last, demo: true };
     }
     if (action === 'adminCheck' || action === 'trips') {
-      if (p.pin !== '9999') throw new Error('PIN ผู้ดูแลไม่ถูกต้อง');
+      if (p.pin !== '9999' && p.pin !== '8888') throw new Error('PIN ผู้ดูแลไม่ถูกต้อง');
       return action === 'trips' ? d.trips.slice().reverse() : true;
     }
     if (action === 'route') return demoRoute(p.stops, p.from, p.end);
@@ -736,7 +744,7 @@ const demo = {
       (d.track[t.id] = d.track[t.id] || []).push(...(p.points || [])); this.save(d); return { saved: (p.points || []).length };
     }
     if (action === 'live') {
-      if (p.pin !== '9999') throw new Error('PIN ผู้ดูแลไม่ถูกต้อง');
+      if (p.pin !== '9999' && p.pin !== '8888') throw new Error('PIN ผู้ดูแลไม่ถูกต้อง');
       const trips = d.trips.filter(t => t.status === 'open').map(t => {
         const car = DEMO_CFG.cars.find(c => c.id === t.car); let stops = []; try { stops = JSON.parse(t.stopsJson || '[]'); } catch (e) {}
         return { id: t.id, car: t.car, carName: car.name, plate: car.plate, driver: t.driver, purpose: t.purpose, startTime: t.startTime, routePoly: t.routePoly || '',
@@ -747,7 +755,7 @@ const demo = {
       return { trips, company: R.company, places: DEMO_CFG.places, now: Date.now() };
     }
     if (action === 'trackGet') {
-      if (p.pin !== '9999') throw new Error('PIN ผู้ดูแลไม่ถูกต้อง');
+      if (p.pin !== '9999' && p.pin !== '8888') throw new Error('PIN ผู้ดูแลไม่ถูกต้อง');
       const t = d.trips.find(x => x.id === p.tripId);
       let stops = []; try { stops = JSON.parse(t?.stopsJson || '[]'); } catch (e) {}
       const E = demoEnds(t);
@@ -1083,7 +1091,7 @@ function renderLogin(err) {
     <button class="btn sm line" id="pok" disabled style="margin:0 auto 6px;display:block">เข้าใช้งาน</button>
     <div class="keypad" id="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, 'del'].map(k => k === '' ? '<span></span>'
       : `<button type="button" data-k="${k}" aria-label="${k === 'del' ? 'ลบ' : k}">${k === 'del' ? '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 5H9l-6 7 6 7h12z"/><path d="m16 9-5 6M11 9l5 6"/></svg>' : k}</button>`).join('')}</div>
-    ${DEMO ? '<p class="demo" style="margin-top:20px">โหมดทดลอง: คนขับ สมชาย 111111, สมหญิง 222222, สมศักดิ์ 333333<br>ผู้ดูแล 9999 แล้วกดเข้าใช้งาน</p>' : ''}</div>`;
+    ${DEMO ? '<p class="demo" style="margin-top:20px">โหมดทดลอง: คนขับ สมชาย 111111, สมหญิง 222222, สมศักดิ์ 333333<br>ผู้ดูแล 9999 หรือดูอย่างเดียว 8888 แล้วกดเข้าใช้งาน</p>' : ''}</div>`;
   const draw = () => { $('pdots').innerHTML = Array.from({ length: 6 }, (_, i) => `<i class="${i < pin.length ? 'on' : ''}"></i>`).join(''); };
   const submit = async () => {
     $('perr').textContent = 'กำลังตรวจสอบ…'; $('perr').className = 'note';
@@ -2462,7 +2470,8 @@ function renderDone(title, html, flags, action) {
 }
 
 // ================= แอปผู้ดูแล =================
-const isAdmin = () => store.get('fleet_role') === 'admin';
+const isAdmin = () => ['admin', 'viewer'].includes(store.get('fleet_role'));
+const isViewer = () => store.get('fleet_role') === 'viewer';
 const TAB_ICON = {
   overview: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
   live: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
@@ -2472,13 +2481,13 @@ const TAB_ICON = {
 const ADMIN_TABS = [['overview', 'ภาพรวม'], ['live', 'ติดตามสด'], ['trips', 'รายการใช้รถ'], ['settings', 'ตั้งค่า']];
 
 function adminHeader(title) {
-  header(title, null, `<span class="rolechip">ผู้ดูแล</span><button class="hlink" id="alogout">ออกจากระบบ</button>`);
+  header(title, null, `<span class="rolechip">${isViewer() ? 'ดูอย่างเดียว' : 'ผู้ดูแล'}</span><button class="hlink" id="alogout">ออกจากระบบ</button>`);
   document.body.classList.add('admin');
   $('alogout').onclick = () => ask('ออกจากระบบผู้ดูแลใช่ไหม', 'ออกจากระบบ', () => { logout(); S.adminPin = null; S.trips = null; renderLogin(); });
   let t = $('atabs');
   if (!t) { t = document.createElement('nav'); t.id = 'atabs'; t.className = 'atabs'; t.setAttribute('aria-label', 'เมนูผู้ดูแล'); document.body.appendChild(t); }
   const pend = (S.trips || []).filter(x => flagsOf(x).length && x.reviewStatus !== 'done' && x.status === 'closed').length;
-  t.innerHTML = ADMIN_TABS.map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}" ${S.tab === k ? 'aria-current="page"' : ''}>${TAB_ICON[k]}<span>${l}</span>${k === 'trips' && pend ? `<i class="tbadge">${pend}</i>` : ''}</button>`).join('');
+  t.innerHTML = ADMIN_TABS.filter(([k]) => !(isViewer() && k === 'settings')).map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}" ${S.tab === k ? 'aria-current="page"' : ''}>${TAB_ICON[k]}<span>${l}</span>${k === 'trips' && pend ? `<i class="tbadge">${pend}</i>` : ''}</button>`).join('');
   t.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => adminGo(b.dataset.tab));
 }
 
@@ -2491,7 +2500,7 @@ async function adminLoad() {
 async function adminGo(tab) {
   S.tab = tab;
   if (tab === 'live') { if (!S.data) { try { await adminLoad(); } catch (e) {} } return renderLive(); }
-  if (tab === 'settings') return renderSettings();
+  if (tab === 'settings') { if (isViewer()) return adminGo('overview'); return renderSettings(); }
   adminHeader(tab === 'overview' ? 'ภาพรวม' : 'รายการใช้รถ');
   $app.classList.add('wide');
   $app.innerHTML = '<p class="empty">กำลังโหลด…</p>';
@@ -2571,7 +2580,7 @@ function tripCardHtml(t) {
     ${t.fromName || t.endMode ? `<div class="ln">ออกจาก ${esc(tripEnds(t).from?.name || '–')}, ${esc(endText(tripEnds(t)))}</div>` : ''}
     ${(() => { let dl = []; try { dl = JSON.parse(t.deliveriesJson || '[]'); } catch (e) {} const cr = tripCrew(t); const box = dl.reduce((a, d) => a + (+d.boxes || 0), 0);
       return (cr.length ? `<div class="ln">ไปด้วย ${esc(cr.join(', '))}</div>` : '') + (dl.length ? `<div class="ln">บิล ${dl.length} ใบ${box ? `, ${n(box)} ลัง` : ''}: ${esc(dl.map(d => d.bill).filter(Boolean).join(', '))}</div>` : ''); })()}
-    ${String(t.exported || '').startsWith('ERR') ? `<div class="ln" style="color:var(--brick)">ส่งเข้าชีตไม่สำเร็จ: ${esc(String(t.exported).slice(4))} <button class="linkbtn" data-exp="${esc(t.id)}" style="display:inline;margin:0;padding:0 4px">ส่งอีกครั้ง</button></div>` : ''}
+    ${String(t.exported || '').startsWith('ERR') ? `<div class="ln" style="color:var(--brick)">ส่งเข้าชีตไม่สำเร็จ: ${esc(String(t.exported).slice(4))} ${isViewer() ? '' : `<button class="linkbtn" data-exp="${esc(t.id)}" style="display:inline;margin:0;padding:0 4px">ส่งอีกครั้ง</button>`}</div>` : ''}
     ${t.offline ? `<div class="ln offln">${esc(String(t.offline).replace(/ \| /g, ', '))}</div>` : ''}
     ${stops.length ? `<div class="ln">${stops.map((x, i) => `${i + 1}) ${esc(x)}`).join('  ')}</div>` : ''}
     <div class="ln">เลขไมล์ ${n(t.startOdo)} ถึง ${n(t.endOdo) || '…'}${exp > 0 ? `, Google Maps ${n(exp)} กม. (ควรจบที่ ${n(+t.startOdo + exp)})` : ''}</div>
@@ -2585,8 +2594,8 @@ function tripCardHtml(t) {
     ${f.map(x => `<div class="fx">${esc(x)}</div>`).join('')}
     ${ph ? `<div class="ph">${ph}</div>` : ''}
     <div class="tacts">${t.status === 'closed' && +t.gpsPoints > 0 ? `<button class="btn sm soft" data-map="${esc(t.id)}">ดูเส้นทางบนแผนที่</button>` : ''}
-      ${f.length && t.status === 'closed' && !rv ? `<button class="btn sm" data-ok="${esc(t.id)}">ตรวจแล้ว ไม่มีปัญหา</button><button class="btn sm line" data-review="${esc(t.id)}">บันทึกผลตรวจ</button>` : ''}</div>
-    ${rv ? `<div class="rvbox"><b>ตรวจแล้ว</b> ${t.reviewAt ? fdt(t.reviewAt) : ''}${t.reviewNote ? `<br>${esc(t.reviewNote)}` : ''} <button class="linkbtn" data-review="${esc(t.id)}">แก้ไข</button></div>` : ''}</div>`;
+      ${f.length && t.status === 'closed' && !rv && !isViewer() ? `<button class="btn sm" data-ok="${esc(t.id)}">ตรวจแล้ว ไม่มีปัญหา</button><button class="btn sm line" data-review="${esc(t.id)}">บันทึกผลตรวจ</button>` : ''}</div>
+    ${rv ? `<div class="rvbox"><b>ตรวจแล้ว</b> ${t.reviewAt ? fdt(t.reviewAt) : ''}${t.reviewNote ? `<br>${esc(t.reviewNote)}` : ''} ${isViewer() ? '' : `<button class="linkbtn" data-review="${esc(t.id)}">แก้ไข</button>`}</div>` : ''}</div>`;
 }
 function bindTripCards() {
   $app.querySelectorAll('[data-exp]').forEach(b => b.onclick = async () => {
@@ -2691,12 +2700,12 @@ async function renderSettings() {
   let st;
   try { st = await call('settingsGet', { pin: S.adminPin }); }
   catch (e) { $app.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-  const E = { cars: st.cars.map(c => ({ ...c })), drivers: st.drivers.map(d => ({ ...d })) };
+  const E = { cars: st.cars.map(c => ({ ...c })), drivers: st.drivers.map(d => ({ ...d })), viewers: (st.viewers || []).map(d => ({ ...d })) };
   const PL = { places: (st.places && st.places.length ? st.places : st.company ? [st.company] : []).map(x => ({ ...x })), customers: (st.customers || []).map(x => ({ ...x })), cq: '' };
   const savePlaces = async list => { const r = await call('placesSave', { pin: S.adminPin, places: list }); PL.places = r.map(x => ({ ...x })); S.data.places = r; S.data.rules.company = r[0]; draw(); toast('บันทึกที่ตั้งแล้ว'); };
   const saveCus = async list => { const r = await call('customersSave', { pin: S.adminPin, customers: list }); PL.customers = r.map(x => ({ ...x })); S.data.customers = r; draw(); toast('บันทึกรายชื่อแล้ว'); };
   const fuelOpts = sel => st.fuelTypes.map(f => `<option value="${f.id}" ${f.id === sel ? 'selected' : ''}>${esc(f.label)}</option>`).join('');
-  const randPin = () => { let p; do { p = String(Math.floor(100000 + Math.random() * 900000)); } while (E.drivers.some(d => d.pin === p) || p === '999999'); return p; };
+  const randPin = () => { let p; do { p = String(Math.floor(100000 + Math.random() * 900000)); } while (E.drivers.some(d => d.pin === p) || E.viewers.some(d => d.pin === p) || p === '999999'); return p; };
   const draw = () => {
     $app.innerHTML = `
       <h2 class="title">ตั้งค่า</h2><p class="lead">เฉพาะผู้ดูแลเท่านั้นที่เข้าหน้านี้ได้ แก้แล้วกดบันทึกด้านล่าง</p>
@@ -2747,6 +2756,8 @@ async function renderSettings() {
           <div><div class="lbl">ทะเบียน (รวมจังหวัด)</div><input class="f" data-c="${i}" data-k="plate" value="${esc(c.plate)}" placeholder="เช่น กข 1234 กรุงเทพมหานคร"></div></div>
         <div class="srow"><div><div class="lbl">ชนิดน้ำมัน</div><select class="f" data-c="${i}" data-k="fuel">${fuelOpts(c.fuel)}</select></div>
           <div><div class="lbl">กินน้ำมันประมาณ (กม./ลิตร)</div><input class="f" type="number" inputmode="decimal" data-c="${i}" data-k="kmPerLiter" value="${esc(c.kmPerLiter)}"></div></div>
+        <div class="srow"><div><div class="lbl">เลขไมล์ตั้งต้น <span class="small">(ไม่บังคับ)</span></div><input class="f" type="text" inputmode="numeric" data-c="${i}" data-k="odoStart" value="${c.odoStart == null || c.odoStart === '' ? '' : typeof c.odoStart === 'number' ? esc(n(c.odoStart)) : esc(c.odoStart)}" placeholder="${c.lastOdo != null ? 'ล่าสุดในระบบ ' + n(c.lastOdo) : 'เช่น 125,400'}"></div>
+          <div class="small" style="align-self:end;padding-bottom:10px">${c.odoStartAt ? `ตั้งไว้เมื่อ ${fdt(c.odoStartAt)}` : 'ใส่เมื่อเริ่มใช้แอปหรือเลขไมล์ในระบบผิด ครั้งถัดไประบบจะเทียบกับเลขนี้'}</div></div>
         <label class="tog"><input type="checkbox" data-c="${i}" data-k="active" ${c.active !== false ? 'checked' : ''}> ใช้งานอยู่ <span class="small">(ปิดเมื่อขายรถหรือเลิกใช้ ประวัติเดิมยังอยู่)</span></label>
       </div>`).join('')}
       <button class="add" id="sAddCar" style="padding-left:0">+ เพิ่มรถ</button>
@@ -2764,6 +2775,23 @@ async function renderSettings() {
       <div class="sbox">${st.adminDefault ? '<p class="note warn" style="text-align:left;margin:0 0 10px">ยังเป็นค่าเริ่มต้น 9999 ควรเปลี่ยน</p>' : ''}
         <div class="srow"><div><div class="lbl">PIN ผู้ดูแลใหม่</div><input class="f" id="sAdm" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="เว้นว่างถ้าไม่เปลี่ยน"></div>
           <div><div class="lbl">พิมพ์ PIN ใหม่อีกครั้ง</div><input class="f" id="sAdm2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></div></div></div>
+      <h3 class="h2">ผู้ดูแลแบบดูอย่างเดียว</h3>
+      <p class="small" style="margin-top:-6px">เข้าด้วย PIN ของตัวเอง ดูภาพรวม ติดตามสด และรายการใช้รถได้ แต่กดตรวจ แก้ตั้งค่า หรือล้างประวัติไม่ได้</p>
+      ${E.viewers.map((d, i) => `<div class="sbox ${d.active === false ? 'off' : ''}">
+        <div class="srow"><div><div class="lbl">ชื่อ</div><input class="f" data-v="${i}" data-k="name" value="${esc(d.name)}" placeholder="เช่น หัวหน้าคลัง"></div>
+          <div><div class="lbl">PIN</div><div class="pinrow"><input class="f" data-v="${i}" data-k="pin" value="${esc(d.pin)}" inputmode="numeric" maxlength="8" autocomplete="off"><button class="btn sm line" data-vrand="${i}" type="button">สุ่ม</button></div></div></div>
+        <div class="lrow" style="gap:12px"><label class="tog" style="flex:1"><input type="checkbox" data-v="${i}" data-k="active" ${d.active !== false ? 'checked' : ''}> ใช้งานอยู่</label><button class="linkbtn" data-vdel="${i}" type="button">ลบ</button></div>
+      </div>`).join('')}
+      <button class="add" id="sAddView" style="padding-left:0">+ เพิ่มผู้ดูแลแบบดูอย่างเดียว</button>
+
+      <h3 class="h2">ล้างประวัติการใช้รถ</h3>
+      <div class="sbox">
+        <p class="small" style="margin:0 0 8px">ลบรายการที่คืนรถแล้วออกจากแอป รถที่ยังไม่คืนไม่ถูกลบ ระบบสำรองข้อมูลเดิมไว้เป็นชีตใหม่ในไฟล์ Google Sheet ก่อนทุกครั้ง และจำเลขไมล์ล่าสุดของแต่ละคันไว้เป็นเลขไมล์ตั้งต้น ข้อมูลที่ส่งเข้า ชีต40 แล้วไม่ถูกแตะ</p>
+        <div class="srow"><div><div class="lbl">ล้างรายการที่ออกรถก่อนวันที่</div><input class="f" type="date" id="clrBefore"></div>
+          <div class="small" style="align-self:end;padding-bottom:10px">เว้นว่าง = ล้างทั้งหมด</div></div>
+        <button class="btn sm line" id="clrBtn" type="button" style="color:var(--brick);border-color:var(--brick)">ล้างประวัติ</button>
+      </div>
+
       <h3 class="h2">QR code ติดในรถ</h3>
       <div id="qrbox"><p class="small">พิมพ์แล้วติดไว้ในรถ พนักงานสแกนแล้วจะเข้าหน้ารับหรือคืนรถคันนั้นทันที</p>
         <div class="qrs">${E.cars.filter(c => c.id && c.active !== false).map(c => `<div class="qr">${plate(c.plate)}<div class="code" data-u="${esc(location.href.split(/[?#]/)[0] + '?car=' + encodeURIComponent(c.id))}"></div>
@@ -2777,6 +2805,31 @@ async function renderSettings() {
     $app.querySelectorAll('[data-rand]').forEach(b => b.onclick = () => { E.drivers[+b.dataset.rand].pin = randPin(); draw(); });
     $('sAddCar').onclick = () => { E.cars.push({ id: '', name: '', plate: '', fuel: 'diesel', kmPerLiter: 12, active: true }); draw(); };
     $('sAddDrv').onclick = () => { E.drivers.push({ name: '', pin: randPin(), active: true }); draw(); };
+    $app.querySelectorAll('[data-v]').forEach(el => el.oninput = el.onchange = () => { const d = E.viewers[+el.dataset.v]; d[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value.trim(); if (el.type === 'checkbox') draw(); });
+    $app.querySelectorAll('[data-vrand]').forEach(b => b.onclick = () => { E.viewers[+b.dataset.vrand].pin = randPin(); draw(); });
+    $app.querySelectorAll('[data-vdel]').forEach(b => b.onclick = () => { E.viewers.splice(+b.dataset.vdel, 1); draw(); toast('ลบแล้ว กดบันทึกการตั้งค่าด้านล่างเพื่อยืนยัน'); });
+    $('sAddView').onclick = () => { E.viewers.push({ name: '', pin: randPin(), active: true }); draw(); };
+    $('clrBtn').onclick = () => {
+      const bf = $('clrBefore').value;
+      const o = document.createElement('div'); o.className = 'overlay';
+      o.innerHTML = `<div class="sheet" role="dialog" aria-label="ยืนยันล้างประวัติ"><p>ล้างประวัติ${bf ? 'ที่ออกรถก่อนวันที่ ' + esc(bf.split('-').reverse().join('/')) : 'ทั้งหมด'}</p>
+        <p class="small" style="text-align:left">รายการจะหายจากแอป แต่ยังมีสำเนาในชีตสำรองของไฟล์ Google Sheet พิมพ์คำว่า <b>ล้างประวัติ</b> เพื่อยืนยัน</p>
+        <input class="f" id="clrTxt" autocomplete="off" placeholder="ล้างประวัติ">
+        <button class="btn mt" id="clrGo" disabled style="background:var(--brick)">ล้างประวัติ</button><button class="btn line mt" id="clrNo">ยกเลิก</button></div>`;
+      document.body.appendChild(o);
+      o.onclick = e => { if (e.target === o) o.remove(); };
+      $('clrNo').onclick = () => o.remove();
+      $('clrTxt').oninput = e => { $('clrGo').disabled = e.target.value.trim() !== 'ล้างประวัติ'; };
+      $('clrGo').onclick = async () => {
+        $('clrGo').disabled = true; $('clrGo').textContent = 'กำลังล้าง…';
+        try {
+          const r = await call('clearHistory', { pin: S.adminPin, confirm: 'ล้างประวัติ', before: bf ? new Date(bf + 'T00:00:00+07:00').toISOString() : '' });
+          o.remove(); S.trips = null;
+          toast(r.removed ? `ล้างแล้ว ${r.removed} รายการ สำรองไว้ที่ชีต "${r.backup}"` : 'ไม่มีรายการที่ต้องล้าง', 6000);
+          renderSettings();
+        } catch (e) { toast(e.message, 5000); $('clrGo').disabled = false; $('clrGo').textContent = 'ล้างประวัติ'; }
+      };
+    };
     $app.querySelectorAll('[data-pedit]').forEach(b => b.onclick = () => { const i = +b.dataset.pedit, cur = PL.places[i];
       placeSheet({ title: 'แก้ที่ตั้ง', cur, codeField: true, namePh: 'ชื่อเรียก เช่น สำนักงานใหญ่ โกดังบางพลี', onSave: async v => { const l = PL.places.map(x => ({ ...x })); l[i] = { ...l[i], ...v }; await savePlaces(l); } }); });
     $app.querySelectorAll('[data-pdel]').forEach(b => b.onclick = () => { const i = +b.dataset.pdel;
@@ -2807,7 +2860,7 @@ async function renderSettings() {
       if (a1 && !/^\d{4,8}$/.test(a1)) return toast('PIN ผู้ดูแลต้องเป็นตัวเลข 4–8 หลัก');
       const b = $('sSave'); b.disabled = true; b.textContent = 'กำลังบันทึก…';
       try {
-        await call('settingsSave', { pin: S.adminPin, cars: E.cars, drivers: E.drivers, adminPin: a1 || undefined });
+        await call('settingsSave', { pin: S.adminPin, cars: E.cars.map(c => ({ ...c, odoStart: String(c.odoStart ?? '').replace(/[,\s]/g, '') })), drivers: E.drivers, viewers: E.viewers, adminPin: a1 || undefined });
         if (a1) { S.adminPin = a1; store.set('fleet_pin', a1); }
         S.data = await call('init', { pin: S.adminPin });
         toast('บันทึกการตั้งค่าแล้ว'); renderSettings();
