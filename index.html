@@ -323,6 +323,20 @@ body.admin .atabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:6;
 .sug .msg{padding:11px 14px;font-size:14px;color:var(--muted);border-top:1px solid var(--line)}
 .sug .msg:first-child{border-top:0}
 .hqsearch .sug{margin-top:6px}
+.bills{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.bstop{display:flex;align-items:center;gap:10px;text-align:left;border:1.5px dashed var(--line);background:#fff;border-radius:14px;padding:10px 12px;color:var(--ink)}
+.bstop.has{border-style:solid;border-color:#CDE9D6;background:#F3FBF5}
+.bstop .bn{width:26px;height:26px;border-radius:50%;background:var(--ink);color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.bstop.has .bn{background:var(--ok)}
+.bstop .bt{flex:1;min-width:0;display:flex;flex-direction:column}.bstop .bt b{font-size:15px}.bstop .bt span{font-size:13px;color:var(--muted)}
+.bstop .bplus{font-weight:700;color:var(--green);padding:0 4px}
+.billask{display:flex;align-items:center;gap:10px;background:#FFF7E6;border:1px solid #F5C66A;border-radius:14px;padding:10px 12px;margin-bottom:12px}
+.billask>div{flex:1;min-width:0;display:flex;flex-direction:column}.billask b{font-size:15px}.billask span{font-size:13px;color:#7A4A00}
+.billask .linkbtn{margin:0;padding:4px;font-size:13px}
+.blist{margin:8px 0 4px;border:1px solid var(--line);border-radius:12px;padding:2px 12px;background:#fff}
+.brow{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.brow:last-child{border-bottom:0}
+.brow .bno{flex:1;font-weight:600}.brow .bbx{color:var(--muted)}.brow .linkbtn{margin:0;padding:2px 4px}
+.qchip.on{border-color:var(--green);background:var(--leaf);font-weight:600}
 .fromrow{display:flex;align-items:center;gap:10px;background:var(--panel);border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:12px}
 .fromrow .fic{width:36px;height:36px;border-radius:10px;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .fromrow .fx2{flex:1;min-width:0;display:flex;flex-direction:column}
@@ -697,6 +711,8 @@ const demo = {
       cars: DEMO_CFG.cars.map(c => { const lc = d.trips.filter(t => t.car === c.id && t.status === 'closed' && t.endLat !== '' && t.endLat != null).pop();
         return Object.assign({}, c, { open: d.trips.find(t => t.car === c.id && t.status === 'open') || null, lastOdo: lastOdo(c.id), lastLoc: lc ? { lat: +lc.endLat, lng: +lc.endLng, at: lc.endTime } : null }); }),
     };
+    if (action === 'deliver') { const t = d.trips.find(x => x.id === p.tripId); if (!t) throw new Error('ไม่พบรายการใช้รถนี้'); t.deliveriesJson = JSON.stringify(p.items || []); this.save(d); return { saved: (p.items || []).length }; }
+    if (action === 'exportSave' || action === 'exportTrip') { if (p.pin !== '9999') throw new Error('PIN ผู้ดูแลไม่ถูกต้อง'); throw new Error('โหมดทดลองส่งข้อมูลเข้า Google Sheet ไม่ได้ ลองในระบบจริง'); }
     if (action === 'odoRead') { // โหมดทดลอง: แกล้งอ่านเลขไมล์ ของจริงใช้ OCR ของ Google Drive
       await new Promise(r => setTimeout(r, 800));
       const last = lastOdo(p.car); return { odo: (last ?? 45000) + 1, sure: true, last, demo: true };
@@ -759,6 +775,7 @@ const demo = {
       let expKm = '', rpoly = ''; try { const rr = demoRoute(p.stops || p.destination, from, { mode: endMode, place: to }); expKm = rr.totalKm; rpoly = rr.poly; } catch (e) {}
       const t = { id: p.clientId || Math.random().toString(36).slice(2, 10), status: 'open',
         fromName: from ? from.name : '', fromLat: from ? from.lat : '', fromLng: from ? from.lng : '', endMode, toName: to ? to.name : '', toLat: to ? to.lat : '', toLng: to ? to.lng : '',
+        crew: JSON.stringify(p.crew || []), deliveriesJson: '[]',
         offline: p.clientTime ? 'รับรถตอนไม่มีสัญญาณ ส่งเข้าระบบ ' + now.toLocaleString('th-TH', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '', car: p.car, driver: who === 'ผู้ดูแล' ? p.driver : who, purpose: p.purpose.trim(),
         destination: (p.destination || '').trim(), startTime: when.toISOString(), startOdo: odo, startPhoto: p.photo,
         startLat: p.lat ?? '', startLng: p.lng ?? '', expectedKm: expKm, endTime: '', endOdo: '', endPhoto: '', endLat: '', endLng: '',
@@ -803,6 +820,7 @@ const demo = {
       Object.assign(t, { fuelType: L ? fuelType : '', fuelPrice: L ? price : '', fuelCostEst, returnedBy: who });
       Object.assign(t, { status: 'closed', endTime: now.toISOString(), endOdo: odo, endPhoto: p.photo, endLat: p.lat ?? '', endLng: p.lng ?? '',
         distance: dist, fuelLiters: p.fuelLiters ?? '', fuelBaht: p.fuelBaht ?? '', note: (p.note || '').trim(), flags: flags.join(' | '),
+        deliveriesJson: p.deliveries ? JSON.stringify(p.deliveries) : t.deliveriesJson, exported: 'โหมดทดลอง ไม่ได้ส่งเข้าชีต',
         offline: p.clientTime ? [t.offline, 'คืนรถตอนไม่มีสัญญาณ ส่งเข้าระบบ ' + new Date().toLocaleString('th-TH', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' | ') : t.offline });
       this.save(d);
       return { id: t.id, distance: dist, flags, fuelCostEst };
@@ -1276,6 +1294,52 @@ function traceSvg(pts, stops, E, w = 340, h = 230) {
     ${last ? `<circle cx="${X(last)}" cy="${Y(last)}" r="7" fill="#E11D2E" stroke="#fff" stroke-width="3"/>` : ''}
   </svg>`;
 }
+// ---------- บิลที่ส่งในแต่ละจุด ----------
+const tripDeliveries = t => { if (!t) return []; if (!t.deliveries) { try { t.deliveries = JSON.parse(t.deliveriesJson || '[]'); } catch (e) { t.deliveries = []; } } return t.deliveries; };
+const tripCrew = t => { try { return Array.isArray(t.crew) ? t.crew : JSON.parse(t.crew || '[]'); } catch (e) { return []; } };
+// บันทึกบิลขึ้นระบบ (ไม่มีสัญญาณ เก็บเข้าคิวในเครื่องแทน ส่งตามหลังการรับรถ)
+async function deliverSync(c) {
+  const t = c.open, body = { tripId: t.id, items: tripDeliveries(t) };
+  t.deliveriesJson = JSON.stringify(body.items); cacheInit();
+  const queue = () => { obSave(obLoad().filter(x => !(x.action === 'deliver' && x.body.tripId === t.id && !x.err))); obAdd('deliver', body); };
+  if (obPendingTrip(t.id) || !navigator.onLine) return queue();
+  try { await call('deliver', body); } catch (e) { if (netErr(e)) queue(); else toast(e.message, 4000); }
+}
+// แผ่นกรอกบิล: เลือกจุด → ใส่เลขบิลกับจำนวนลัง (จุดเดียวมีหลายบิลได้)
+function deliverSheet(c, stopIdx, after) {
+  const stops = tripStops(c.open), names = stops.length ? stops.map((x, i) => x.name || `จุดที่ ${i + 1}`) : (c.open.destination ? String(c.open.destination).split('\n') : ['จุดส่ง']);
+  let si = stopIdx != null ? stopIdx : 0;
+  const o = document.createElement('div'); o.className = 'overlay';
+  document.body.appendChild(o);
+  const draw = () => {
+    const list = tripDeliveries(c.open), mine = list.map((d, k) => ({ d, k })).filter(x => x.d.stop === si);
+    o.innerHTML = `<div class="sheet tall" role="dialog" aria-label="บันทึกบิล"><p>บันทึกบิลที่ส่ง</p>
+      <div class="qchips" style="flex-wrap:wrap">${names.map((nm, i) => `<button type="button" class="qchip ${i === si ? 'on' : ''}" data-si="${i}"><i>${i + 1}</i>${esc(nm)}</button>`).join('')}</div>
+      <div class="blist">${mine.length ? mine.map(({ d, k }) => `<div class="brow"><span class="bno">บิล ${esc(d.bill || '–')}</span><span class="bbx">${d.boxes === '' ? '–' : n(d.boxes)} ลัง</span><button type="button" class="linkbtn" data-del="${k}" aria-label="ลบบิล ${esc(d.bill)}">ลบ</button></div>`).join('') : '<p class="small" style="margin:4px 2px">ยังไม่มีบิลของจุดนี้</p>'}</div>
+      <div class="two mt"><div><div class="lbl">เลขบิล</div><input id="dBillNo" class="f" autocomplete="off" enterkeyhint="next"></div>
+        <div><div class="lbl">จำนวนลัง</div><input id="dBox" class="f" type="number" inputmode="numeric" min="0" enterkeyhint="done"></div></div>
+      <div class="two mt"><button class="btn line" type="button" id="dAdd">+ เพิ่มอีกบิล</button><button class="btn" type="button" id="dDone">เสร็จ</button></div></div>`;
+    o.querySelectorAll('[data-si]').forEach(b => b.onclick = () => { si = +b.dataset.si; draw(); });
+    o.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { list.splice(+b.dataset.del, 1); deliverSync(c); draw(); });
+    const add = () => {
+      const bill = $('dBillNo').value.trim(), boxes = $('dBox').value.trim();
+      if (!bill && !boxes) return false;
+      list.push({ stop: si, bill, boxes: boxes === '' ? '' : +boxes }); deliverSync(c); return true;
+    };
+    $('dAdd').onclick = () => { if (!add()) return toast('ใส่เลขบิลหรือจำนวนลังก่อน'); draw(); setTimeout(() => $('dBillNo') && $('dBillNo').focus(), 50); };
+    $('dDone').onclick = () => { add(); o.remove(); if (after) after(); };
+    $('dBillNo').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('dBox').focus(); } };
+  };
+  o.onclick = e => { if (e.target === o) { o.remove(); if (after) after(); } };
+  draw(); setTimeout(() => $('dBillNo') && $('dBillNo').focus(), 80);
+}
+function billsSummary(c) {
+  const stops = tripStops(c.open), names = stops.length ? stops.map((x, i) => x.name || `จุดที่ ${i + 1}`) : (c.open.destination ? String(c.open.destination).split('\n') : ['จุดส่ง']);
+  const list = tripDeliveries(c.open);
+  return `<div class="bills">${names.map((nm, i) => { const b = list.filter(d => d.stop === i), box = b.reduce((a, d) => a + (+d.boxes || 0), 0);
+    return `<button type="button" class="bstop ${b.length ? 'has' : ''}" data-bs="${i}"><span class="bn">${i + 1}</span><span class="bt"><b>${esc(nm)}</b><span>${b.length ? `บิล ${b.map(d => esc(d.bill || '–')).join(', ')}${box ? ` · ${n(box)} ลัง` : ''}` : 'แตะเพื่อบันทึกบิล'}</span></span><span class="bplus">${b.length ? 'แก้' : '+'}</span></button>`; }).join('')}</div>`;
+}
+
 // ---------- จุดออกรถ / จุดจบของงาน ----------
 // รายการเก่าที่ไม่มีข้อมูลนี้ ถือว่าออกจากที่ตั้งหลักแล้วกลับที่เดิม
 const PLACES = () => (S.data && S.data.places && S.data.places.length) ? S.data.places : (S.data?.rules?.company ? [S.data.rules.company] : []);
@@ -1605,6 +1669,7 @@ async function openDrive(carId) {
 }
 function renderDrive(c) {
   header('กำลังใช้รถ', renderHome);
+  MAPS.billSig = ''; MAPS.billSkip = {};
   if (!window.L) return renderDriveBasic(c);
   document.body.classList.add('fullmap');
   $app.innerHTML = `<div class="mapfull"><div id="dmap"></div>
@@ -1620,11 +1685,13 @@ function renderDrive(c) {
       <div id="dStep"></div>
       <div class="lmet"><div><b id="dTime">0:00</b><span>เวลาที่ใช้รถ</span></div><div><b id="dKm">0.0</b><span>กม. จาก GPS</span></div><div><b id="dSent">–</b><span id="dQ">ส่งข้อมูลล่าสุด</span></div></div>
       <div id="dWarn"></div>
+      <div id="dBillAsk"></div>
+      <div class="lbl" style="margin:4px 2px 8px">บิลที่ส่ง</div><div id="dBills"></div>
       <p class="tips">วางมือถือบนที่วางในรถ เปิดหน้านี้ค้างไว้และเสียบสายชาร์จ ถ้าปิดหน้าจอ ระบบจะหยุดบันทึกและแจ้งผู้ดูแล</p>
       ${DEMO ? '<button class="btn sm line" id="detour" style="margin-bottom:12px">จำลองแวะนอกเส้นทาง</button>' : ''}
       <button class="btn navgo" id="navgo">${NAV_ICON} เริ่มนำทาง</button>
       <button class="linkbtn" id="gmap">เปิดใน Google Maps แทน</button>
-      <button class="btn line" id="arrive">ถึงบริษัทแล้ว คืนรถ</button></div></div>`;
+      <button class="btn line" id="arrive">จบงาน คืนรถ</button></div></div>`;
   $('dback').onclick = () => { navStop(true); renderHome(); };
   $('navgo').onclick = () => navStart(c);
   $('gmap').onclick = () => navGmaps(c);
@@ -1659,7 +1726,7 @@ function renderDriveBasic(c) { // สำรองเมื่อโหลดแ�
   $app.innerHTML = `${carCtx(c)}<div class="live"><span class="pulse" id="dDot"></span><span id="dStatus">กำลังบันทึกเส้นทาง</span></div>
     <div class="trace" id="dTrace"></div><div class="lstat ok" id="dNext"><span class="lsd"></span>…</div><div id="dStep"></div>
     <div class="lmet"><div><b id="dTime">0:00</b><span>เวลาที่ใช้รถ</span></div><div><b id="dKm">0.0</b><span>กม. จาก GPS</span></div><div><b id="dSent">–</b><span id="dQ">ส่งข้อมูลล่าสุด</span></div></div>
-    <div id="dWarn"></div><div class="dock"><button class="btn" id="arrive">ถึงบริษัทแล้ว คืนรถ</button></div>`;
+    <div id="dWarn"></div><div id="dBillAsk"></div><div class="lbl" style="margin:10px 2px 8px">บิลที่ส่ง</div><div id="dBills"></div><div class="dock"><button class="btn" id="arrive">จบงาน คืนรถ</button></div>`;
   $('arrive').onclick = () => renderCheckin(c);
   trRender();
 }
@@ -1675,6 +1742,19 @@ function trRender() {
   const s = stateText(st, stops, E);
   $('dNext').className = 'lstat ' + s.cls; $('dNext').innerHTML = `<span class="lsd"></span>${esc(s.text)}`;
   $('dStep').innerHTML = stops.length ? stepper(stops, st, E) : '';
+  // ถึงจุดส่งแล้วแต่ยังไม่ได้บันทึกบิล → ชวนบันทึกตรงนั้นเลย
+  if ($('dBills')) {
+    const sig = JSON.stringify(tripDeliveries(c.open)) + st.visited.join();
+    if (MAPS.billSig !== sig) {
+      MAPS.billSig = sig;
+      $('dBills').innerHTML = billsSummary(c);
+      $('dBills').querySelectorAll('[data-bs]').forEach(b => b.onclick = () => deliverSheet(c, +b.dataset.bs, () => { MAPS.billSig = ''; trRender(); }));
+      const dl = tripDeliveries(c.open), ask = st.visited.findIndex((v, i) => v && !dl.some(d => d.stop === i) && !(MAPS.billSkip || {})[i]);
+      $('dBillAsk').innerHTML = ask >= 0 ? `<div class="billask"><div><b>ถึง ${esc(stops[ask].name || 'จุดที่ ' + (ask + 1))} แล้ว</b><span>บันทึกเลขบิลกับจำนวนลังที่ส่งตรงนี้</span></div>
+        <button class="btn sm" id="baGo" type="button">บันทึกบิล</button><button class="linkbtn" id="baNo" type="button" aria-label="ไว้ทีหลัง">ไว้ทีหลัง</button></div>` : '';
+      if ($('baGo')) { $('baGo').onclick = () => deliverSheet(c, ask, () => { MAPS.billSig = ''; trRender(); }); $('baNo').onclick = () => { (MAPS.billSkip = MAPS.billSkip || {})[ask] = 1; MAPS.billSig = ''; trRender(); }; }
+    }
+  }
   if ($('dTrace')) $('dTrace').innerHTML = traceSvg(S0.pts, stops, E);
   if (MAPS.drive && MAPS.drive.car.open.id === S0.tripId) {
     const lay = MAPS.drive.layer; lay.clearLayers();
@@ -1944,7 +2024,9 @@ function renderCheckout(c) {
         <p class="note" id="odoHint">${c.lastOdo != null ? 'คืนรถครั้งก่อนที่ ' + n(c.lastOdo) + ' กม.' : 'แตะที่ตัวเลขเพื่อพิมพ์'}</p></li>
       <li class="st" id="s3"><span class="dot">3</span><h3>ไปทำอะไร</h3>
         <div class="chips" id="chips">${PURPOSES.map(p => `<button class="chip" data-p="${esc(p)}">${esc(p)}</button>`).join('')}<button class="chip" data-p="">อื่น ๆ</button></div>
-        <input id="other" class="f mt" placeholder="พิมพ์งานที่ไปทำ" style="display:none"></li>
+        <input id="other" class="f mt" placeholder="พิมพ์งานที่ไปทำ" style="display:none">
+        <div class="lbl mt">มีคนไปด้วยไหม (เด็กรถ)<span class="small"> เลือกได้ 2 คน</span></div>
+        <div class="chips" id="crew"></div></li>
       <li class="st" id="s4"><span class="dot">4</span><h3>จะไปที่ไหนบ้าง<small>เรียงตามลำดับ</small></h3>
         <div id="fromRow"></div>
         <div id="quick"></div>
@@ -1957,6 +2039,17 @@ function renderCheckout(c) {
     <div class="dock"><button class="btn" id="submit">ยืนยันรับรถ</button></div>`;
   bindPhoto(c, P, 's1');
   bindOfflineBanner(() => renderCheckout(c));
+  // คนที่ไปด้วย → ขนส่ง2, ขนส่ง3 ในชีต
+  P.crew = [];
+  const drawCrew = () => {
+    const opts = [...new Set([...(S.data.drivers || []).filter(x => x !== me()), ...P.crew])];
+    $('crew').innerHTML = opts.map(nm => `<button type="button" class="chip ${P.crew.includes(nm) ? 'on' : ''}" data-cw="${esc(nm)}">${esc(nm)}</button>`).join('')
+      + `<button type="button" class="chip" id="crewAdd">+ พิมพ์ชื่อ</button>`;
+    $('crew').querySelectorAll('[data-cw]').forEach(b => b.onclick = () => {
+      const nm = b.dataset.cw; if (P.crew.includes(nm)) P.crew = P.crew.filter(x => x !== nm); else if (P.crew.length >= 2) return toast('เลือกได้ไม่เกิน 2 คน'); else P.crew.push(nm); drawCrew(); });
+    $('crewAdd').onclick = () => { if (P.crew.length >= 2) return toast('เลือกได้ไม่เกิน 2 คน'); const nm = (prompt('ชื่อคนที่ไปด้วย') || '').trim(); if (nm) { P.crew.push(nm.slice(0, 40)); drawCrew(); } };
+  };
+  drawCrew();
 
   // ---- จุดออกรถ: เลือกสาขาที่ใกล้ที่สุดให้เอง (ไม่อยู่ใกล้สาขาไหน ใช้ตำแหน่งปัจจุบัน เช่น ค้างต่างจังหวัด) ----
   const baseOpt = b => ({ id: b.id, lat: +b.lat, lng: +b.lng, name: b.name || 'บริษัท', base: true, kind: 'base' });
@@ -2118,7 +2211,7 @@ function renderCheckout(c) {
     const stops = picked();
     const b = $('submit'); b.disabled = true; b.textContent = 'กำลังบันทึก…';
     const body = { car: c.id, driver: me(), odo: +odoV, purpose, destination: stops.map(x => x.name).join('\n'), stops,
-      photo: P.photo, photoAgeMin: P.photoAgeMin, from: P.from, end: endPayload(), clientId: rid() };
+      photo: P.photo, photoAgeMin: P.photoAgeMin, from: P.from, end: endPayload(), clientId: rid(), crew: P.crew };
     try {
       const p = await pos; body.lat = p?.lat; body.lng = p?.lng;
       let r, off = false;
@@ -2132,7 +2225,8 @@ function renderCheckout(c) {
       c.open = { id: r.id, status: 'open', car: c.id, driver: me(), purpose, destination: body.destination, stopsJson: JSON.stringify(stops),
         startTime: new Date(body.clientTime || Date.now()).toISOString(), startOdo: +odoV, expectedKm: r.expectedKm || '', routePoly: P.route ? P.route.poly || '' : '',
         fromName: P.from ? P.from.name : '', fromLat: P.from ? P.from.lat : '', fromLng: P.from ? P.from.lng : '', endMode: P.end.mode,
-        toName: endTo() ? endTo().name : '', toLat: endTo() ? endTo().lat : '', toLng: endTo() ? endTo().lng : '', flags: (r.flags || []).join(' | '), pending: off };
+        toName: endTo() ? endTo().name : '', toLat: endTo() ? endTo().lat : '', toLng: endTo() ? endTo().lng : '', flags: (r.flags || []).join(' | '), pending: off,
+        crew: JSON.stringify(P.crew), deliveriesJson: '[]' };
       cacheInit();
       renderDone(off ? 'บันทึกไว้ในเครื่องแล้ว' : 'รับรถแล้ว', `<p>${esc(c.name)} ออกที่เลขไมล์ ${n(odoV)} กม.</p>
         ${off ? '<div class="offbar q" style="text-align:left">ตอนนี้ไม่มีสัญญาณ ระบบจะส่งการรับรถเข้าระบบให้เองเมื่อมีสัญญาณ ขับต่อได้เลย</div>' : ''}
@@ -2226,6 +2320,7 @@ function renderCheckin(c) {
     <div class="plan"><b>${esc(t.driver)}</b> ออกไป${esc(t.purpose)} ตั้งแต่ ${ftime(t.startTime)}
       ${stops.length ? `<ol>${stops.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
       <div class="small">ออกจาก ${esc(E.from?.name || '–')}, ${esc(endText(E))}</div></div>
+    <div class="lbl" style="margin:14px 2px 8px">บิลที่ส่ง<span class="small"> ตรวจให้ครบก่อนคืนรถ แตะเพื่อเพิ่มหรือแก้</span></div><div id="ciBills"></div>
     <div class="compare">
       <div><p>ออกไปที่</p>${odo(t.startOdo, 'sm')}</div>
       <div><p>ควรจบที่</p>${exp > 0 ? odo(+t.startOdo + exp, 'sm hl') : '<b>–</b>'}</div></div>
@@ -2250,6 +2345,8 @@ function renderCheckin(c) {
     <div class="dock"><button class="btn" id="submit">ยืนยันคืนรถ</button></div>`;
   bindPhoto(c, P, 's1');
   bindOfflineBanner(() => renderCheckin(c));
+  const drawBills = () => { $('ciBills').innerHTML = billsSummary(c); $('ciBills').querySelectorAll('[data-bs]').forEach(b => b.onclick = () => deliverSheet(c, +b.dataset.bs, drawBills)); };
+  drawBills();
   $('s3').classList.add('done');
   bindOdoInput('odo', v => {
     const d = v - t.startOdo, el = $('result');
@@ -2331,7 +2428,8 @@ function renderCheckin(c) {
       }
       const p = await pos;
       const body = { tripId: t.id, odo: +odoV, photo: P.photo, photoAgeMin: P.photoAgeMin, lat: p?.lat, lng: p?.lng,
-        fuelLiters: $('fl').value, fuelBaht: $('fb').value, fuelType: curType(), receipt: +$('fl').value > 0 ? P.receipt : '', note: $('note').value };
+        fuelLiters: $('fl').value, fuelBaht: $('fb').value, fuelType: curType(), receipt: +$('fl').value > 0 ? P.receipt : '', note: $('note').value,
+        deliveries: tripDeliveries(t) };
       // เส้นทาง GPS ที่ยังส่งไม่ได้ เก็บเข้าคิวในเครื่องก่อนการคืนรถ (ระบบคำนวณ GPS ตอนคืนรถ)
       const keepGps = () => { if (trHas(t.id) && TR.st.queue.length) for (let i = 0; i < TR.st.queue.length; i += 500) obAdd('track', { tripId: t.id, points: TR.st.queue.slice(i, i + 500) }); };
       let r, off = false;
@@ -2471,6 +2569,9 @@ function tripCardHtml(t) {
     <div class="ln">${fdt(t.startTime)}${t.endTime ? ' ถึง ' + ftime(t.endTime) : ''}, ${esc(t.purpose)}</div>
     ${t.returnedBy && t.returnedBy !== t.driver ? `<div class="ln">คืนรถโดย ${esc(t.returnedBy)}</div>` : ''}
     ${t.fromName || t.endMode ? `<div class="ln">ออกจาก ${esc(tripEnds(t).from?.name || '–')}, ${esc(endText(tripEnds(t)))}</div>` : ''}
+    ${(() => { let dl = []; try { dl = JSON.parse(t.deliveriesJson || '[]'); } catch (e) {} const cr = tripCrew(t); const box = dl.reduce((a, d) => a + (+d.boxes || 0), 0);
+      return (cr.length ? `<div class="ln">ไปด้วย ${esc(cr.join(', '))}</div>` : '') + (dl.length ? `<div class="ln">บิล ${dl.length} ใบ${box ? `, ${n(box)} ลัง` : ''}: ${esc(dl.map(d => d.bill).filter(Boolean).join(', '))}</div>` : ''); })()}
+    ${String(t.exported || '').startsWith('ERR') ? `<div class="ln" style="color:var(--brick)">ส่งเข้าชีตไม่สำเร็จ: ${esc(String(t.exported).slice(4))} <button class="linkbtn" data-exp="${esc(t.id)}" style="display:inline;margin:0;padding:0 4px">ส่งอีกครั้ง</button></div>` : ''}
     ${t.offline ? `<div class="ln offln">${esc(String(t.offline).replace(/ \| /g, ', '))}</div>` : ''}
     ${stops.length ? `<div class="ln">${stops.map((x, i) => `${i + 1}) ${esc(x)}`).join('  ')}</div>` : ''}
     <div class="ln">เลขไมล์ ${n(t.startOdo)} ถึง ${n(t.endOdo) || '…'}${exp > 0 ? `, Google Maps ${n(exp)} กม. (ควรจบที่ ${n(+t.startOdo + exp)})` : ''}</div>
@@ -2488,6 +2589,11 @@ function tripCardHtml(t) {
     ${rv ? `<div class="rvbox"><b>ตรวจแล้ว</b> ${t.reviewAt ? fdt(t.reviewAt) : ''}${t.reviewNote ? `<br>${esc(t.reviewNote)}` : ''} <button class="linkbtn" data-review="${esc(t.id)}">แก้ไข</button></div>` : ''}</div>`;
 }
 function bindTripCards() {
+  $app.querySelectorAll('[data-exp]').forEach(b => b.onclick = async () => {
+    b.textContent = 'กำลังส่ง…';
+    try { const r = await call('exportTrip', { pin: S.adminPin, tripId: b.dataset.exp }); const t = S.trips.find(x => x.id === b.dataset.exp); if (t) t.exported = 'ok'; toast(`ส่งเข้าชีตแล้ว ${r.rows || ''} แถว`); drawReport(); }
+    catch (e) { toast(e.message, 5000); b.textContent = 'ส่งอีกครั้ง'; }
+  });
   $app.querySelectorAll('[data-review]').forEach(b => b.onclick = () => reviewSheet(S.trips.find(t => t.id === b.dataset.review)));
   // ตรวจผ่านในแตะเดียว (กดเลิกทำได้ทันที)
   $app.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => {
@@ -2598,22 +2704,34 @@ async function renderSettings() {
       <h3 class="h2">ที่ตั้ง (สำนักงาน สาขา โกดัง)</h3>
       <p class="small" style="margin-top:-6px">ตอนรับรถ แอปเลือกที่ตั้งที่ใกล้คนขับที่สุดเป็นจุดออกรถให้เอง จุดแรกคือที่ตั้งหลัก</p>
       ${PL.places.length ? PL.places.map((p, i) => `<div class="sbox"><div class="lrow"><span class="pnum">${i + 1}</span><div class="lwho"><b>${esc(p.name || 'ไม่มีชื่อ')}</b>
-        <span><a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener">ดูใน Google Maps ↗</a>${i === 0 ? ', ที่ตั้งหลัก' : ''}</span></div>
+        <span>${p.code ? `ตัวย่อ ${esc(p.code)}, ` : ''}<a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener">ดูใน Google Maps ↗</a>${i === 0 ? ', ที่ตั้งหลัก' : ''}</span></div>
         <button class="btn sm line" data-pedit="${i}">แก้</button>${PL.places.length > 1 ? `<button class="linkbtn" data-pdel="${i}">ลบ</button>` : ''}</div></div>`).join('')
         : '<div class="sbox"><p class="note warn" style="margin:0">ยังไม่ได้ตั้งที่ตั้ง ต้องตั้งก่อน ระบบถึงจะคำนวณระยะทางได้</p></div>'}
       <button class="add" id="sAddPlace" style="padding-left:0">+ เพิ่มที่ตั้ง</button>
 
+      <h3 class="h2">ส่งข้อมูลการส่งของเข้า Google Sheet</h3>
+      <div class="sbox">
+        <p class="small" style="margin:0 0 8px">${st.exportSheet ? `<b style="color:var(--ok)">เปิดใช้แล้ว</b> คืนรถแล้วส่งข้อมูลต่อท้ายชีต "${esc(st.exportSheet.sheet)}" ในไฟล์ ${esc(st.exportSheet.file || '')} ไม่แตะชีตอื่น` : 'คืนรถแล้วส่งข้อมูล (วันที่ คลัง ทะเบียน รอบ คนขับ บิล ลัง สถานที่ เลขไมล์ น้ำมัน) ต่อท้ายชีตที่เลือก 1 แถวต่อ 1 บิล'}</p>
+        <input class="f" id="exUrl" placeholder="วางลิงก์ Google Sheet" value="${st.exportSheet ? 'https://docs.google.com/spreadsheets/d/' + esc(st.exportSheet.id) + '/edit' : ''}">
+        <div class="stop" style="margin:8px 0 0"><input class="f" id="exName" placeholder="ชื่อชีต เช่น ชีต40" value="${esc(st.exportSheet ? st.exportSheet.sheet : '')}"><button class="btn sm" id="exSave" type="button">บันทึก</button></div>
+        ${st.exportSheet ? '<button class="linkbtn" id="exDel" type="button" style="margin:8px 0 0">เลิกส่งข้อมูล</button>' : ''}
+      </div>
+
       <h3 class="h2">ค้นหาสถานที่แบบ Google Maps</h3>
       <div class="sbox">
-        <p class="small" style="margin:0 0 8px">${st.hasPlacesKey ? '<b style="color:var(--ok)">เปิดใช้แล้ว</b> พิมพ์ชื่อร้าน/บริษัทแล้วขึ้นรายการจาก Google Maps' : 'ตอนนี้ใช้แผนที่ฟรี (OpenStreetMap) ร้านเล็ก ๆ บางร้านอาจหาไม่เจอ ใส่คีย์ Google Places เพื่อให้ค้นหาได้ครบแบบ Google Maps'}</p>
-        <div class="stop" style="margin:0"><input class="f" id="pkey" placeholder="${st.hasPlacesKey ? 'ใส่คีย์ใหม่เพื่อเปลี่ยน' : 'วางคีย์ Google Places (AIza…)'}" autocomplete="off" spellcheck="false"><button class="btn sm" id="pkeySave" type="button">บันทึก</button></div>
+        <p class="small" style="margin:0 0 8px">${st.hasPlacesKey ? `<b style="color:var(--ok)">เปิดใช้แล้ว</b> ค้นหาด้วย ${st.placesProvider === 'google' ? 'Google Places' : 'Longdo Map'} พิมพ์ชื่อร้าน/บริษัทแล้วขึ้นรายการชื่อใกล้เคียงพร้อมที่อยู่` : 'ตอนนี้ใช้การค้นหาแบบฟรีพื้นฐาน ได้ผลน้อย ใส่คีย์ Longdo Map (ฟรี ไม่ต้องใช้บัตร) หรือ Google Places เพื่อให้ค้นหาได้ครบ'}</p>
+        <div class="stop" style="margin:0"><input class="f" id="pkey" placeholder="${st.hasPlacesKey ? 'ใส่คีย์ใหม่เพื่อเปลี่ยน' : 'วางคีย์ Longdo หรือ Google'}" autocomplete="off" spellcheck="false"><button class="btn sm" id="pkeySave" type="button">บันทึก</button></div>
         ${st.hasPlacesKey ? '<button class="linkbtn" id="pkeyDel" type="button" style="margin:8px 0 0">เลิกใช้คีย์</button>' : ''}
-        <details class="small mt"><summary>วิธีขอคีย์ (ฟรีสำหรับการใช้งานระดับนี้)</summary><ol style="margin:8px 0 0;padding-left:20px;line-height:1.7">
+        <details class="small mt"><summary>วิธีขอคีย์ Longdo Map (ฟรี ไม่ต้องใช้บัตร แนะนำ)</summary><ol style="margin:8px 0 0;padding-left:20px;line-height:1.7">
+          <li>เข้า <a href="https://api.longdo.com/console" target="_blank" rel="noopener">api.longdo.com/console</a> สมัครสมาชิก/เข้าสู่ระบบ</li>
+          <li>กด Create Key ตั้งชื่ออะไรก็ได้ (ไม่ต้องจำกัดโดเมน)</li>
+          <li>คัดลอกคีย์ (ตัวอักษร 32 ตัว) มาวางช่องด้านบน แล้วกดบันทึก ระบบจะทดสอบให้ก่อน</li>
+          <li>แพ็กเกจฟรีค้นหาได้ไม่เกิน 5,000 ครั้งต่อวัน เกินพอสำหรับบริษัท</li></ol></details>
+        <details class="small"><summary>วิธีขอคีย์ Google Places (ต้องผูกบัตร)</summary><ol style="margin:8px 0 0;padding-left:20px;line-height:1.7">
           <li>เข้า console.cloud.google.com ด้วยบัญชี Google ของบริษัท สร้างโปรเจกต์ใหม่</li>
-          <li>ผูกบัญชีชำระเงิน (ต้องใส่บัตร แต่ใช้ไม่เกินโควตาฟรีรายเดือนจะไม่เสียเงิน)</li>
-          <li>เปิดใช้ "Places API (New)" ที่เมนู APIs &amp; Services → Library</li>
-          <li>ไปที่ Credentials → Create credentials → API key แล้วตั้ง API restrictions ให้ใช้ได้แค่ Places API (New)</li>
-          <li>คัดลอกคีย์มาวางช่องด้านบน แล้วกดบันทึก ระบบจะทดสอบให้ก่อน</li></ol></details>
+          <li>ผูกบัญชีชำระเงิน (ใช้ไม่เกินโควตาฟรีรายเดือนจะไม่เสียเงิน)</li>
+          <li>เปิดใช้ "Places API (New)" แล้วสร้าง API key ที่ Credentials</li>
+          <li>คัดลอกคีย์ (ขึ้นต้นด้วย AIza) มาวางช่องด้านบน แล้วกดบันทึก</li></ol></details>
       </div>
 
       <h3 class="h2">ลูกค้า/สถานที่ประจำ</h3>
@@ -2660,18 +2778,25 @@ async function renderSettings() {
     $('sAddCar').onclick = () => { E.cars.push({ id: '', name: '', plate: '', fuel: 'diesel', kmPerLiter: 12, active: true }); draw(); };
     $('sAddDrv').onclick = () => { E.drivers.push({ name: '', pin: randPin(), active: true }); draw(); };
     $app.querySelectorAll('[data-pedit]').forEach(b => b.onclick = () => { const i = +b.dataset.pedit, cur = PL.places[i];
-      placeSheet({ title: 'แก้ที่ตั้ง', cur, namePh: 'ชื่อเรียก เช่น สำนักงานใหญ่ โกดังบางพลี', onSave: async v => { const l = PL.places.map(x => ({ ...x })); l[i] = { ...l[i], ...v }; await savePlaces(l); } }); });
+      placeSheet({ title: 'แก้ที่ตั้ง', cur, codeField: true, namePh: 'ชื่อเรียก เช่น สำนักงานใหญ่ โกดังบางพลี', onSave: async v => { const l = PL.places.map(x => ({ ...x })); l[i] = { ...l[i], ...v }; await savePlaces(l); } }); });
     $app.querySelectorAll('[data-pdel]').forEach(b => b.onclick = () => { const i = +b.dataset.pdel;
       ask(`ลบที่ตั้ง "${PL.places[i].name}"? รายการใช้รถเก่ายังอยู่ครบ`, 'ลบ', async () => { try { await savePlaces(PL.places.filter((_, j) => j !== i)); } catch (e) { toast(e.message, 4000); } }); });
+    $('exSave').onclick = async () => {
+      const u = $('exUrl').value.trim(), nm = $('exName').value.trim(); if (!u || !nm) return toast('วางลิงก์และใส่ชื่อชีตก่อนนะครับ');
+      const b = $('exSave'); b.disabled = true; b.textContent = 'กำลังตรวจ…';
+      try { const r = await call('exportSave', { pin: S.adminPin, url: u, sheet: nm }); st.exportSheet = r.exportSheet; toast('บันทึกแล้ว คืนรถครั้งต่อไปจะส่งเข้าชีตนี้', 4000); draw(); }
+      catch (e) { toast(e.message, 6000); b.disabled = false; b.textContent = 'บันทึก'; }
+    };
+    if ($('exDel')) $('exDel').onclick = () => ask('เลิกส่งข้อมูลเข้า Google Sheet?', 'เลิกส่ง', async () => { try { await call('exportSave', { pin: S.adminPin, url: '' }); st.exportSheet = null; draw(); } catch (e) { toast(e.message, 4000); } });
     $('pkeySave').onclick = async () => {
       const k = $('pkey').value.trim(); if (!k) return toast('วางคีย์ก่อนนะครับ');
       const b = $('pkeySave'); b.disabled = true; b.textContent = 'กำลังทดสอบ…';
-      try { await call('placesKey', { pin: S.adminPin, key: k }); st.hasPlacesKey = true; toast('ทดสอบผ่าน เปิดใช้ค้นหาแบบ Google Maps แล้ว', 4000); draw(); }
+      try { const r = await call('placesKey', { pin: S.adminPin, key: k }); st.hasPlacesKey = true; st.placesProvider = r.provider || 'google'; toast('ทดสอบผ่าน เปิดใช้การค้นหาสถานที่แบบเต็มแล้ว', 4000); draw(); }
       catch (e) { toast(e.message, 7000); b.disabled = false; b.textContent = 'บันทึก'; }
     };
     if ($('pkeyDel')) $('pkeyDel').onclick = () => ask('เลิกใช้คีย์ Google Places? การค้นหาจะกลับไปใช้แผนที่ฟรี', 'เลิกใช้', async () => {
       try { await call('placesKey', { pin: S.adminPin, key: '' }); st.hasPlacesKey = false; draw(); } catch (e) { toast(e.message, 4000); } });
-    $('sAddPlace').onclick = () => placeSheet({ title: 'เพิ่มที่ตั้ง', cur: null, namePh: 'ชื่อเรียก เช่น สาขาอ้อมใหญ่ โกดังบางพลี', onSave: v => savePlaces([...PL.places, v]) });
+    $('sAddPlace').onclick = () => placeSheet({ title: 'เพิ่มที่ตั้ง', cur: null, codeField: true, namePh: 'ชื่อเรียก เช่น สาขาอ้อมใหญ่ โกดังบางพลี', onSave: v => savePlaces([...PL.places, v]) });
     $app.querySelectorAll('[data-cdel]').forEach(b => b.onclick = () => { const i = +b.dataset.cdel;
       ask(`ลบ "${PL.customers[i].name}" ออกจากรายชื่อ?`, 'ลบ', async () => { try { await saveCus(PL.customers.filter((_, j) => j !== i)); } catch (e) { toast(e.message, 4000); } }); });
     $('sAddCus').onclick = () => placeSheet({ title: 'เพิ่มลูกค้า/สถานที่ประจำ', cur: null, namePh: 'ชื่อลูกค้าหรือสถานที่', needAddr: true, onSave: v => saveCus([...PL.customers, v]) });
@@ -2706,6 +2831,7 @@ function placeSheet(opt) {
     <div class="hqfoot">
       <p class="small" style="margin:0 0 10px">เลื่อนแผนที่ให้หมุดตรงกลางอยู่ที่สถานที่ หรือกดใช้ตำแหน่งปัจจุบันถ้าคุณอยู่ที่นั่น</p>
       <input class="f" id="hqname" placeholder="${esc(opt.namePh || 'ชื่อเรียก')}" value="${esc(cur?.name && cur.name !== 'บริษัท' ? cur.name : '')}">
+      ${opt.codeField ? `<input class="f mt" id="hqcode" placeholder="ตัวย่อคลัง เช่น OY (ใช้ในชีตส่งของ)" value="${esc(cur?.code || '')}" maxlength="10" autocapitalize="characters">` : ''}
       <div class="two mt"><button class="btn line" id="hqhere">ใช้ตำแหน่งปัจจุบัน</button><button class="btn" id="hqsave">บันทึกตำแหน่งนี้</button></div></div>`;
   document.body.appendChild(o);
   $('hqclose').onclick = () => o.remove();
@@ -2731,7 +2857,7 @@ function placeSheet(opt) {
     if (!c) return toast('เลือกตำแหน่งก่อนนะครับ');
     if (!name) { $('hqname').focus(); return toast('ตั้งชื่อเรียกก่อนนะครับ'); }
     const b = $('hqsave'); b.disabled = true; b.textContent = 'กำลังบันทึก…';
-    try { await opt.onSave({ lat: c.lat, lng: c.lng, name, address: addr }); o.remove(); }
+    try { await opt.onSave({ lat: c.lat, lng: c.lng, name, address: addr, ...(opt.codeField ? { code: $('hqcode').value.trim().toUpperCase() } : {}) }); o.remove(); }
     catch (e) { toast(e.message, 4000); b.disabled = false; b.textContent = 'บันทึกตำแหน่งนี้'; }
   };
 }
