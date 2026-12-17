@@ -1,7 +1,7 @@
 // Service worker: ให้ติดตั้งเป็นแอปได้ และเปิดหน้าเว็บได้แม้เน็ตไม่ดี
-// หน้าเว็บโหลดจากเน็ตก่อนเสมอ (ได้เวอร์ชันล่าสุด) ถ้าออฟไลน์ค่อยใช้ตัวที่เก็บไว้
+// หน้าเว็บเปิดจากตัวที่เก็บไว้ในเครื่องก่อน (เร็ว) แล้วอัปเดตตัวใหม่ไว้ใช้ครั้งถัดไป
 // ไม่เก็บข้อมูลจากหลังบ้าน (Google Apps Script) และไม่เก็บภาพแผนที่
-const CACHE = 'fleet-v12';
+const CACHE = 'fleet-v14';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -18,8 +18,18 @@ self.addEventListener('fetch', e => {
   const cdn = /cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.(googleapis|gstatic)\.com/.test(url.hostname);
   if (!sameOrigin && !cdn) return; // หลังบ้าน, แผนที่ ฯลฯ ให้ไปตามปกติ
   if (req.mode === 'navigate' || (sameOrigin && url.pathname.endsWith('.html'))) {
-    e.respondWith(fetch(req).then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); return res; })
-      .catch(() => caches.match(req).then(r => r || caches.match('./index.html'))));
+    // เปิดแอปเร็ว: ใช้หน้าที่เก็บไว้ในเครื่องทันที แล้วโหลดตัวใหม่เก็บไว้ใช้ครั้งถัดไป
+    // (ถ้ายังไม่เคยเก็บ หรือเก็บไว้นานเกิน 3 วัน ค่อยรอโหลดจากเน็ต)
+    const net = fetch(req).then(res => {
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+      return res;
+    });
+    e.waitUntil(net.catch(() => {}));
+    e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => {
+      const age = hit ? Date.now() - new Date(hit.headers.get('date') || 0).getTime() : Infinity;
+      if (hit && age < 2592e5) return hit;
+      return net.catch(() => hit || caches.match('./index.html'));
+    }));
     return;
   }
   e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
